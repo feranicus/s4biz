@@ -54,7 +54,7 @@ mkdirSync(TMP, { recursive: true });
 const entry = `
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { StaticRouter } from "react-router-dom"; // v7: the /server entry is gone (CVE-2026-139998 upgrade)
 import App from "../src/App.jsx";
 import { setLang } from "../src/i18n.jsx";
 import { makeScene, rgba } from "../src/heroScene.js";

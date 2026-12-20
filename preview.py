@@ -89,6 +89,13 @@ def npm_install():
 
 
 def ensure_toolchain():
+    # A toolchain that RUNS is not enough: it must be the one the lockfile pins. A stale install
+    # would serve an old vite dev server on the LAN (server.host is true), and vite 5.4.21 has a
+    # remote code execution advisory on exactly that setup (GHSA-p4f5-76q4-ffq7).
+    import fe_deps
+    if fe_deps.stale(FE):
+        if not fe_deps.sync(FE):
+            sys.exit("[X] npm ci failed, node_modules is not the committed lockfile. See above.")
     if toolchain_runs():
         return
     nm = os.path.join(FE, "node_modules")

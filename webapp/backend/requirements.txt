@@ -7,11 +7,40 @@
 #   CVE-2025-62727  denial of service via Range header merging             (fixed 0.49.1)
 #   CVE-2026-54283  form() limits silently ignored                         (fixed 1.3.1)
 # The first is not theoretical here: main.py mounts StaticFiles on /assets.
-fastapi==0.141.*
-starlette>=1.3.1
-uvicorn[standard]==0.30.*
-pydantic==2.*
+fastapi==0.141.1
+starlette==1.11.2
+uvicorn[standard]==0.30.6
+pydantic==2.14.4
 # Outbound notification of a contact enquiry (Gmail API). SMTP is blocked outbound on this
 # droplet, so do not "fix" this to smtplib: it would silently stop every enquiry reaching a human.
-google-auth==2.*
-requests==2.*
+google-auth==2.63.7
+requests==2.34.2
+
+# EXACT PINS ONLY, TRANSITIVES INCLUDED (20 Dec 2026). A range means what runs is whatever pip
+# picked the day the layer was built, frozen by Docker's cache, and nobody can say from git which
+# version is live. Resolved for linux/amd64 + CPython 3.12 (the image), every one checked against
+# PyPI's advisory data: 0 known CVEs. tests/test_supply_chain.py refuses a range.
+# h11 at 0.16.0 or later closes CVE-2025-43859 (request smuggling).
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cryptography==51.0.1
+h11==0.16.0
+httptools==0.9.0
+idna==3.22
+pyasn1==0.6.5
+pyasn1_modules==0.4.2
+pycparser==3.12
+pydantic_core==2.50.5
+python-dotenv==1.2.4
+pyyaml==6.0.5
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.1
+uvloop==0.24.0
+watchfiles==1.3.0
+websockets==17.4

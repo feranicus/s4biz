@@ -114,7 +114,17 @@ def do_tests():
     # happens to work on this machine, and it must never BLOCK on a machine where it does not.
     fe = os.path.join(HERE, "webapp", "frontend")
     vite = os.path.join(fe, "node_modules", "vite", "bin", "vite.js")
-    if os.path.exists(vite):
+    # A STALE node_modules IS NOT A BROKEN APP. On 20 Dec 2026 the lockfile moved react-router to 7
+    # while node_modules still held 6, and all 26 page renders "failed" on an export that v6 lacks.
+    # So the local install is brought to exactly the lockfile first (npm ci), and if that cannot
+    # happen here the gates are skipped locally, never reported as app defects. The image runs
+    # them anyway, on an `npm ci` of the same lockfile.
+    import fe_deps
+    if os.path.exists(vite) and fe_deps.stale(fe):
+        if not fe_deps.sync(fe, say=say):
+            say("  [!] could not sync node_modules here, so the gates run in the image only.")
+            vite = ""
+    if vite and os.path.exists(vite):
         for gate in ("i18n_gate.mjs", "layout_gate.mjs", "contrast_gate.mjs", "render_gate.mjs",
                      "render_gate_classifier.test.mjs", "canvas_smoke.mjs"):
             rc = run(["node", os.path.join("tools", gate)], cwd=fe, timeout=600)

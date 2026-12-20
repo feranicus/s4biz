@@ -167,6 +167,13 @@ def remote(proxy=True):
         "echo '== build and (re)start %s =='" % CONTAINER,
         # NEVER --remove-orphans: this file defines one service, and everything else in the project
         # would look like an orphan to it.
+        # --pull FIRST: node:20-slim and python:3.12-slim are referenced by tag, and a plain
+        # --build serves the apt-get layer from cache, so operating-system security fixes in a
+        # newer base image never arrived. Pulling the base invalidates that cache when, and only
+        # when, the base changed. If the registry is unreachable this degrades to the cached build
+        # rather than failing the deploy.
+        "docker compose -p %s -f docker-compose.web.yml build --pull "
+        "|| echo '  [!] base image refresh failed, building from cache'" % PROJECT,
         "docker compose -p %s -f docker-compose.web.yml up -d --build --force-recreate" % PROJECT,
         "echo '== scan the image (CRITICAL fails the deploy, HIGH reports) =='",
         # The scanner is a supply-chain dependency like any other. It is PINNED and its tarball is

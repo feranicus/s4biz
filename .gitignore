@@ -31,3 +31,6 @@ forensics-*.txt
 Thumbs.db
 # LibreOffice writes these while a document is open, and `git add -A` will happily commit one.
 .~lock.*#
+
+# CVE status reports: a map of our open vulnerabilities. Never into git.
+security-reports/

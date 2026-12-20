@@ -2,7 +2,10 @@
 FROM node:20-slim AS fe
 WORKDIR /fe
 COPY webapp/frontend/package.json webapp/frontend/package-lock.json* ./
-RUN npm install --no-audit --no-fund
+# npm ci, never npm install: the image must build EXACTLY the committed lockfile, or a CVE fixed in
+# git (react-router 7.18.8, vite 6.4.6) is not provably what runs. npm ci also fails loudly when
+# package.json and the lockfile disagree, instead of silently resolving something else.
+RUN npm ci --no-audit --no-fund
 COPY webapp/frontend/ ./
 
 # THE GATES LIVE HERE, NOT IN ship.py, AND THAT IS DELIBERATE.
@@ -13,7 +16,7 @@ COPY webapp/frontend/ ./
 # Three consecutive ships were lost to exactly that, each time to a fix that was green in a Linux
 # sandbox and impossible on the operator's box.
 #
-# This stage does a fresh npm install inside linux/amd64, so the toolchain is correct BY
+# This stage does a fresh npm ci inside linux/amd64, so the toolchain is correct BY
 # CONSTRUCTION, there is no operator setup to drift, and a failure here fails the image and
 # therefore the deploy. Nothing broken can ship, and there is still exactly one command.
 #
