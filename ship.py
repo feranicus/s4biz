@@ -584,6 +584,26 @@ def main():
 
     do_git(a.message)
 
+    # REFRESH THE SECRETS BEFORE THE GATE, NOT ONLY AFTER THE DEPLOY.
+    #
+    # The staging panel runs inside s4biz-web on production, using the OPENAI_API_KEY baked into
+    # that container when it was created. Secrets were imported at 6/8, AFTER the gate, so a
+    # rotated key could never be refreshed: the panel 403s, the gate refuses below quorum, the run
+    # stops, and 6/8 is never reached. A loop with no way out.
+    #
+    # This sits BEFORE the if/elif chain below, never inside it. The first attempt spliced an
+    # `if not a.no_stage:` between the `if` and its `elif`, which rebound the elif and left the
+    # staging gate running only when staging was DISABLED. A test caught it; reading the diff did
+    # not. Never insert a statement between a branch and its elif.
+    #
+    # Non-blocking: this is a credential refresh, not a deploy step. If it cannot run the gate
+    # still runs and still decides, and 6/8 remains the authoritative import.
+    if not a.no_stage:
+        rc = run([sys.executable, os.path.join(HERE, "import_secrets.py")], timeout=300)
+        if rc:
+            say("  [!] could not refresh the droplet secrets before the gate (rc=%d). Continuing: "
+                "the gate still decides, and 6/8 will import them again." % rc)
+
     if a.no_stage:
         WARN.append("the test droplet was SKIPPED deliberately (--no-stage)")
         say("\n  [!] skipping the test droplet. Production is the first place this runs.")

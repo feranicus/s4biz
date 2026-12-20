@@ -195,6 +195,33 @@ def remote_script(show_only: bool) -> str:
         "      printf '   %%-18s NOT ON THIS HOST (optional, set it once if you want it)\\n' \"$k\";"
         "    else printf '   %%-18s MISSING (in the file, not in the container)\\n' \"$k\"; fi; done"
         % DEST,
+        # DOES THE RUNNING CONTAINER HOLD THE KEY THE MASTER FILE HOLDS?
+        #
+        # A container's env is baked when it is CREATED, so s4biz-web can be serving a copy of a
+        # key that was rotated weeks ago. A stale key is refused with 403, which is the identical
+        # status to never having been entitled to the model, and we spent a ship guessing between
+        # them. Comparing a sha256 PREFIX answers it deterministically and shows no secret: the
+        # repos are public and the key never appears in a log, a command line or a chat.
+        #
+        # Recreate, never restart: a restart keeps the original env, which is the whole defect.
+        "if docker ps --format '{{.Names}}' | grep -qx %s; then" % CONTAINER,
+        "  m=$(grep -m1 '^OPENAI_API_KEY=' %s 2>/dev/null | cut -d= -f2- "
+        "| tr -d '\"'\\''\\r' | sha256sum | cut -c1-12)" % SOURCE,
+        "  c=$(docker exec %s sh -c 'printf %%s \"$OPENAI_API_KEY\"' 2>/dev/null "
+        "| sha256sum | cut -c1-12)" % CONTAINER,
+        "  if [ -z \"$m\" ]; then echo '   inference key: not on this host, nothing to compare';",
+        "  elif [ \"$m\" = \"$c\" ]; then printf '   inference key: container matches the master "
+        "(sha256 %%s)\\n' \"$m\";",
+        "  else printf '   inference key: STALE in the container (master %%s, container %%s). "
+        "A 403 from a model is this, not entitlement. Recreating.\\n' \"$m\" \"$c\";",
+        "    (cd /opt/s4biz-stack && docker compose -p s4biz-stack -f docker-compose.web.yml "
+        "up -d --force-recreate %s >/dev/null 2>&1) || true;" % CONTAINER,
+        "    c2=$(docker exec %s sh -c 'printf %%s \"$OPENAI_API_KEY\"' 2>/dev/null "
+        "| sha256sum | cut -c1-12);" % CONTAINER,
+        "    if [ \"$m\" = \"$c2\" ]; then echo '   inference key: refreshed, now matches';",
+        "    else printf '   inference key: STILL STALE after recreate (%%s). The container is not "
+        "reading %s\\n' \"$c2\"; fi; fi" % DEST,
+        "fi",
         "fi",
         "",
     ]

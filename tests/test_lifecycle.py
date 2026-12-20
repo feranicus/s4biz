@@ -499,7 +499,7 @@ def test_a_4xx_body_is_read_and_repaired_in_the_direction_the_server_named():
     calls = []
     want = [0.6]
 
-    def fake_post(p):
+    def fake_post(p, _tmo=120):
         calls.append(dict(p))
         if p["model"].startswith("kimi") and p.get("temperature") != want[0]:
             raise urllib.error.HTTPError(
@@ -527,7 +527,7 @@ def test_a_4xx_body_is_read_and_repaired_in_the_direction_the_server_named():
         "the retry must re-send the value the SERVER named, not a guess"
 
     # A 400 about something we do not send must NOT be silently swallowed as a model failure.
-    def other_400(p):
+    def other_400(p, _tmo=120):
         raise urllib.error.HTTPError("u", 400, "Bad Request", None,
                                      io.BytesIO(b'{"message":"model not found"}'))
 
@@ -592,7 +592,7 @@ def test_a_reasoning_model_that_answers_null_gets_room_then_a_named_error():
     ns = _panel_ns()
     calls = []
 
-    def thinks_too_long(p):
+    def thinks_too_long(p, _tmo=120):
         calls.append(dict(p))
         if p["max_tokens"] < 6000:
             return {"choices": [{"message": {"content": None}, "finish_reason": "length"}]}
@@ -602,7 +602,7 @@ def test_a_reasoning_model_that_answers_null_gets_room_then_a_named_error():
     assert ns["ask"]("kimi-k2.6") == {"verdict": "GO"}
     assert [c["max_tokens"] for c in calls] == [1800, 6000]
 
-    ns["post"] = lambda p: {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}
+    ns["post"] = lambda p, _tmo=120: {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}
     try:
         ns["ask"]("kimi-k2.6")
         assert False, "an empty answer must surface"

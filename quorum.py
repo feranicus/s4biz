@@ -57,6 +57,10 @@ PANEL = [
     ("kimi-k2.6", "auditor"),
 ]
 
+# The ids alone, in chain order. AI_MODELS_AND_KEYS.md tells the next person to read
+# `quorum.MODELS`, so that name exists rather than the document pointing at nothing.
+MODELS = [m for m, _role in PANEL]
+
 # Ids DigitalOcean answered 404 for. Data, so a test can refuse them coming back.
 RETIRED = ("deepseek-3.2", "llama-4-maverick", "gemma-4-31B-it")
 
@@ -198,12 +202,14 @@ PROMPT= %s
 base  = os.environ.get("OPENAI_BASE_URL", "").rstrip("/")
 key   = os.environ.get("OPENAI_API_KEY", "")
 
-def post(payload):
+def post(payload, tmo=120):
     req = urllib.request.Request(base + "/chat/completions",
                                  data=json.dumps(payload).encode(), method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Authorization", "Bearer " + key)
-    with urllib.request.urlopen(req, timeout=120) as r:
+    # Per-model, because a reasoning model legitimately takes minutes and a fast one taking
+    # minutes is a fault. One ceiling for both either fails kimi or hides a hang in the others.
+    with urllib.request.urlopen(req, timeout=tmo) as r:
         return json.loads(r.read())
 
 _CATALOGUE = []
@@ -228,6 +234,27 @@ def catalogue():
     except Exception as e:
         _CATALOGUE = ["!unreadable: %%r" %% (e,)]
     return _CATALOGUE
+
+def diagnose_denied(model, code):
+    """401/403: the KEY was refused, and there are two different keys-worth of repair.
+
+    `<HTTPError 403: 'Forbidden'>` on three models halted a ship, and it is ambiguous in exactly
+    the way a 404 is. A container's env is BAKED AT CREATION, so s4biz-web can be holding a copy of
+    the shared key taken weeks ago; a rotated key is refused and looks identical to never having
+    been entitled. The discriminator is /models: it uses the SAME key, so if the catalogue reads
+    the key is live and the refusal is per-model scope, and if it does not the key itself is dead.
+    """
+    cat = catalogue()
+    dead_key = bool(cat) and cat[0].startswith("!unreadable")
+    if dead_key:
+        return ("%%d for %%s, and /models is refused with the SAME key (%%s). The key itself is "
+                "rejected, not this model. A container's env is baked when it is created, so "
+                "s4biz-web is most likely holding a STALE copy of a rotated key. Re-import it: "
+                "python import_secrets.py" %% (code, model, cat[0]))
+    return ("%%d for %%s, but /models reads fine with the same key, so the key is live and this "
+            "MODEL is out of scope for it. DigitalOcean model-access keys are scoped per project "
+            "and that is a console job. Reachable ids: %%s"
+            %% (code, model, ", ".join(cat[:12]) or "none listed"))
 
 def diagnose_404(model):
     """Say WHICH of the two unrelated things this 404 is, and name the repair."""
@@ -257,8 +284,9 @@ def ask(model):
     # the 400 parser below still follows the server if it changes the number again.
     if model.startswith("kimi"):
         payload["temperature"] = 0.6
+    slow = 300 if model.startswith(("kimi", "deepseek")) else 150
     try:
-        d = post(payload)
+        d = post(payload, slow)
     except urllib.error.HTTPError as e:
         # NEVER DISCARD AN API ERROR BODY. A 4xx is the server telling you what it wants, and
         # kimi-k2.6 answers `HTTPError 400` while the body says, in words,
@@ -269,6 +297,8 @@ def ask(model):
         # something works" retry once disabled a safeguard nobody knew was load-bearing.
         if e.code == 404:
             raise RuntimeError(diagnose_404(model))
+        if e.code in (401, 403):
+            raise RuntimeError(diagnose_denied(model, e.code))
         if e.code not in (400, 422):
             raise
         msg = ""
@@ -285,7 +315,7 @@ def ask(model):
             payload.pop("max_tokens", None)
         if not m and "temperature" not in msg and "max_tokens" not in msg:
             raise RuntimeError("400 and the body named nothing we send: " + msg[:200])
-        d = post(payload)
+        d = post(payload, slow)
     ch = d["choices"][0]
     t = (ch.get("message") or {}).get("content")
     # kimi is a REASONING model: it can spend the whole max_tokens thinking and return content
@@ -294,7 +324,7 @@ def ask(model):
     # finish, then an error that says what happened.
     if not t and ch.get("finish_reason") == "length" and payload.get("max_tokens", 0) < 6000:
         payload["max_tokens"] = 6000
-        d = post(payload)
+        d = post(payload, slow)
         ch = d["choices"][0]
         t = (ch.get("message") or {}).get("content")
     if not t:
