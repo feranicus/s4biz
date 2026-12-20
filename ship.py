@@ -18,6 +18,10 @@ Flags NARROW it, they never split it:
     --dns           also move s4biz.io DNS from Tilda to the droplet (needs a GoDaddy key once)
     --no-preview    skip the "have you looked at it" gate, deliberately
     --rollback      reset to the last known good commit and redeploy that exact state
+    --no-send       keep the run's log in release-logs/ but do not mail or Telegram it
+
+EVERY RUN IS RECORDED (shiplog.py): the whole console output lands in release-logs/ (latest.log
+plus one file per run) and is mailed to feranicus@s4biz.io and sent to Telegram.
     -m "message"    commit message
 """
 import argparse
@@ -559,6 +563,8 @@ def main():
     ap.add_argument("--no-preview", action="store_true", help="skip the have-you-looked gate")
     ap.add_argument("--rollback", nargs="?", const="last-known-good", default=None)
     ap.add_argument("-m", "--message", default="", help="commit message")
+    ap.add_argument("--no-send", action="store_true",
+                    help="keep the log in release-logs/ but do not mail or Telegram it")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -664,4 +670,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # EVERY SHIP IS RECORDED. The first invocation re-runs this file as a child with its output on
+    # a pipe; shiplog.py copies every byte (subprocesses included) to the console and to
+    # release-logs/, then mails and Telegrams the log. The child sees S4_SHIPLOG_CHILD and ships.
+    if os.environ.get("S4_SHIPLOG_CHILD"):
+        sys.exit(main())
+    import shiplog
+    sys.exit(shiplog.wrap(os.path.abspath(__file__), sys.argv[1:]))

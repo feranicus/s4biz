@@ -127,7 +127,7 @@ def test_nothing_reads_stdin_while_bash_is_reading_the_script_from_it():
 
     Payloads travel INSIDE the script, base64 encoded.
     """
-    for f in ("quorum.py", "import_secrets.py", "deploy_direct.py", "stagegate.py"):
+    for f in ("quorum.py", "import_secrets.py", "deploy_direct.py", "stagegate.py", "shiplog.py"):
         code = code_only(read(ROOT, f))
         if "bash -s" not in code:
             continue
@@ -497,13 +497,15 @@ def test_a_4xx_body_is_read_and_repaired_in_the_direction_the_server_named():
 
     ns = _panel_ns()
     calls = []
+    want = [0.6]
 
     def fake_post(p):
         calls.append(dict(p))
-        if p["model"].startswith("kimi") and p.get("temperature") != 0.6:
+        if p["model"].startswith("kimi") and p.get("temperature") != want[0]:
             raise urllib.error.HTTPError(
                 "u", 400, "Bad Request", None,
-                io.BytesIO(b'{"message":"temperature must be 0.6 for this model"}'))
+                io.BytesIO(('{"message":"temperature must be %s for this model"}'
+                            % want[0]).encode()))
         return {"choices": [{"message": {"content": '{"verdict":"GO"}'},
                              "finish_reason": "stop"}]}
 
@@ -511,9 +513,17 @@ def test_a_4xx_body_is_read_and_repaired_in_the_direction_the_server_named():
     assert ns["ask"]("deepseek-3.2") == {"verdict": "GO"}
     assert len(calls) == 1, "a model that works must not pay for a retry"
 
+    # 20 Dec 2026: kimi's required 0.6 is now SENT the first time (no round trip per release).
+    calls.clear()
+    assert ns["ask"]("kimi-k2.6") == {"verdict": "GO"}
+    assert len(calls) == 1 and calls[0]["temperature"] == 0.6, "the known value costs no retry"
+
+    # ...and the parser is still what keeps us right when the gateway retunes the number again,
+    # which it already did once (1.0 -> 0.6). Simulated here as 0.6 -> 0.7.
+    want[0] = 0.7
     calls.clear()
     assert ns["ask"]("kimi-k2.6") == {"verdict": "GO"}, "the 400 must be recovered, not reported"
-    assert len(calls) == 2 and calls[-1]["temperature"] == 0.6, \
+    assert len(calls) == 2 and calls[-1]["temperature"] == 0.7, \
         "the retry must re-send the value the SERVER named, not a guess"
 
     # A 400 about something we do not send must NOT be silently swallowed as a model failure.
@@ -573,3 +583,28 @@ def test_the_release_notes_describe_a_range_that_is_not_empty():
     finally:
         os.environ.pop("S4_BASE", None)
         os.environ.pop("S4_FACTS", None)
+
+
+def test_a_reasoning_model_that_answers_null_gets_room_then_a_named_error():
+    """kimi-k2.6 can spend its whole max_tokens thinking and return content null. That reached the
+    release as AttributeError("'NoneType' object has no attribute 'find'"), naming our code
+    instead of the cause. Now: one retry with room to finish, then an error that says what."""
+    ns = _panel_ns()
+    calls = []
+
+    def thinks_too_long(p):
+        calls.append(dict(p))
+        if p["max_tokens"] < 6000:
+            return {"choices": [{"message": {"content": None}, "finish_reason": "length"}]}
+        return {"choices": [{"message": {"content": '{"verdict":"GO"}'}, "finish_reason": "stop"}]}
+
+    ns["post"] = thinks_too_long
+    assert ns["ask"]("kimi-k2.6") == {"verdict": "GO"}
+    assert [c["max_tokens"] for c in calls] == [1800, 6000]
+
+    ns["post"] = lambda p: {"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}
+    try:
+        ns["ask"]("kimi-k2.6")
+        assert False, "an empty answer must surface"
+    except RuntimeError as e:
+        assert "content=null" in str(e) and "stop" in str(e)

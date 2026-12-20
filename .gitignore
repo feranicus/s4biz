@@ -34,3 +34,6 @@ Thumbs.db
 
 # CVE status reports: a map of our open vulnerabilities. Never into git.
 security-reports/
+
+# Every ship's console log (shiplog.py). Names hosts and paths, and it is mailed to the operator.
+release-logs/

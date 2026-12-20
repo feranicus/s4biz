@@ -45,12 +45,20 @@ HOST = os.environ.get("DROPLET_HOST", "64.225.108.200")
 USER = os.environ.get("DROPLET_USER", "root")
 KEY = os.environ.get("SSH_KEY", "")
 
+# THE SAME FOUR AS herkos.net's enrich._FALLBACKS (20 Dec 2026), which answered 4 of 4 that day.
+# This list named deepseek-3.2, llama-4-maverick and gemma-4-31B-it until a ship HALTED with
+# "0 of 4 answered": three HTTP 404s, because DigitalOcean retired llama and gemma on 11 Nov and
+# the deepseek id moved on. A model id is a dependency like a package version, and a dead one
+# fails as a 404 that reads like plumbing. tests/test_lifecycle.py refuses the retired ids.
 PANEL = [
-    ("deepseek-3.2", "soldier"),
-    ("llama-4-maverick", "soldier"),
-    ("gemma-4-31B-it", "auditor"),
+    ("deepseek-v4.1-flash-1017", "soldier"),
+    ("openai-gpt-oss-120b", "soldier"),
+    ("mistral-3-14B", "auditor"),
     ("kimi-k2.6", "auditor"),
 ]
+
+# Ids DigitalOcean answered 404 for. Data, so a test can refuse them coming back.
+RETIRED = ("deepseek-3.2", "llama-4-maverick", "gemma-4-31B-it")
 
 # What the panel is allowed to know. Giving it MORE EVIDENCE works; giving it more AUTHORITY does
 # not, and giving it a map with a hole in it costs a review slot every run, because a reviewer
@@ -198,6 +206,45 @@ def post(payload):
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read())
 
+_CATALOGUE = []
+
+def catalogue():
+    """The ids this gateway will actually serve. Fetched ONCE, and never fatal.
+
+    A 404 from /chat/completions means the MODEL ID, not the endpoint: the same four-model panel
+    had kimi answer 200 while three others 404'd, which is only possible per-model. Without this
+    the operator reads `<HTTPError 404: 'Not Found'>` four times and has no way to tell a retired
+    id from a dead gateway, a bad key or a wrong base URL. That cost one ship.
+    """
+    global _CATALOGUE
+    if _CATALOGUE:
+        return _CATALOGUE
+    try:
+        req = urllib.request.Request(base + "/models")
+        req.add_header("Authorization", "Bearer " + key)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read())
+        _CATALOGUE = sorted(str(m.get("id", "")) for m in (d.get("data") or []) if m.get("id"))
+    except Exception as e:
+        _CATALOGUE = ["!unreadable: %%r" %% (e,)]
+    return _CATALOGUE
+
+def diagnose_404(model):
+    """Say WHICH of the two unrelated things this 404 is, and name the repair."""
+    cat = catalogue()
+    if cat and cat[0].startswith("!unreadable"):
+        return ("404 for %%s, and /models is also unreadable (%%s). That points at the gateway, the "
+                "key or OPENAI_BASE_URL, not at this model." %% (model, cat[0]))
+    if model in cat:
+        return ("404 for %%s although the gateway LISTS it. Listed is not callable: this account is "
+                "probably not entitled to it." %% model)
+    stem = re.split(r"[-_.]", model)[0].lower()
+    near = [m for m in cat if m.lower().startswith(stem)]
+    return ("404 for %%s: the gateway does not offer that id, so it was RETIRED or RENUMBERED. %%s "
+            "Update PANEL in quorum.py." %%
+            (model, ("Live ids in that family: " + ", ".join(near[:6])) if near
+             else "Nothing in that family is listed; pick a replacement from /models."))
+
 def ask(model):
     payload = {
         "model": model,
@@ -206,6 +253,10 @@ def ask(model):
         "temperature": 0.2,
         "max_tokens": 1800,
     }
+    # kimi only accepts the temperature it names (0.6 since Aug 2026). Sent right the first time;
+    # the 400 parser below still follows the server if it changes the number again.
+    if model.startswith("kimi"):
+        payload["temperature"] = 0.6
     try:
         d = post(payload)
     except urllib.error.HTTPError as e:
@@ -216,6 +267,8 @@ def ask(model):
         #
         # And repair WHAT IT NAMED, in the direction it named it. A blanket "strip fields until
         # something works" retry once disabled a safeguard nobody knew was load-bearing.
+        if e.code == 404:
+            raise RuntimeError(diagnose_404(model))
         if e.code not in (400, 422):
             raise
         msg = ""
@@ -233,7 +286,19 @@ def ask(model):
         if not m and "temperature" not in msg and "max_tokens" not in msg:
             raise RuntimeError("400 and the body named nothing we send: " + msg[:200])
         d = post(payload)
-    t = d["choices"][0]["message"]["content"]
+    ch = d["choices"][0]
+    t = (ch.get("message") or {}).get("content")
+    # kimi is a REASONING model: it can spend the whole max_tokens thinking and return content
+    # null with finish_reason "length". That surfaced as AttributeError("'NoneType' object has no
+    # attribute 'find'"), which names our code instead of the cause. One retry with room to
+    # finish, then an error that says what happened.
+    if not t and ch.get("finish_reason") == "length" and payload.get("max_tokens", 0) < 6000:
+        payload["max_tokens"] = 6000
+        d = post(payload)
+        ch = d["choices"][0]
+        t = (ch.get("message") or {}).get("content")
+    if not t:
+        raise RuntimeError("empty answer (content=null, finish=%%s)" %% ch.get("finish_reason"))
     i, j = t.find("{"), t.rfind("}")
     if i < 0 or j < 0:
         raise RuntimeError("no JSON in the answer (%%d chars, finish=%%s)"

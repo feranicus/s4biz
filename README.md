@@ -55,9 +55,16 @@ CRITICAL failing the build), `codeql.yml`, and `uptime.yml` probing from outside
 | `python ship.py --dns` | also move s4biz.io off Tilda onto the droplet |
 | `python ship.py --rollback` | reset to the last known good commit and redeploy that exact state |
 | `python ship.py --no-preview` | skip the have-you-looked gate, deliberately |
+| `python ship.py --no-send` | keep the log in `release-logs/` but do not mail or Telegram it |
 | `python preview.py --build` | serve the BUILT files, which is exactly what would ship |
 
 ---
+
+Every run is recorded by `shiplog.py`: the whole console output, subprocesses included, lands in
+`release-logs/` (`latest.log` plus `<date>_<sha>_<STATUS>.log`, gitignored, last 60 kept) and is
+mailed to feranicus@s4biz.io as an attachment and sent to Telegram as a document, from the
+production `s4biz-web` container where the Gmail and Telegram credentials live. Credential-shaped
+strings are masked first. A delivery failure never changes the ship's exit code.
 
 ## The DNS cutover
 

@@ -63,7 +63,7 @@ jobs:
       # A FRESH INSTALL, on linux/amd64. npm ships per-platform binaries as optional dependencies,
       # so the gates cannot be trusted against whatever node_modules an operator's machine happens
       # to hold. Here the toolchain is correct by construction.
-      - run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: node tools/i18n_gate.mjs
       - run: node tools/layout_gate.mjs
       - run: node tools/contrast_gate.mjs
