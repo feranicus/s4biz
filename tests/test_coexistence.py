@@ -341,3 +341,5 @@ def test_the_site_runs_on_the_base_whose_os_packages_are_patched():
     assert "tzdata" in final and "/usr/local/bin/python" in final
     # pip vendors its own certifi; it leaves once the manifest is installed
     assert final.index("-r requirements.txt") < final.index("pip uninstall -y") < final.index("apt-get purge -y python3-pip")
+    # 22 Dec 2026 HALTED: pip==26.2.0 cannot REPLACE Ubuntu's python3-pip ("RECORD file not found")
+    assert any("--ignore-installed" in ln and "-r requirements.txt" in ln for ln in final.splitlines())
