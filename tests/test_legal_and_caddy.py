@@ -213,6 +213,8 @@ def test_no_port_80_or_443_is_published():
     compose = read(ROOT, "docker-compose.web.yml")
     for m in re.finditer(r'"([^"]*:\d+)"', compose):
         spec = m.group(1)
+        if spec.startswith("--"):
+            continue          # a flag of the log shipper's own command line, not a port mapping
         host_port = spec.split(":")[-2] if spec.count(":") >= 2 else spec.split(":")[0]
         assert host_port not in ("80", "443"), "the compose file publishes %s" % spec
         assert spec.startswith("127.0.0.1:"), (

@@ -45,13 +45,29 @@ RUN npm run build
 RUN node tools/shipped_shell.mjs
 
 # ---- stage 2: FastAPI serving the built site --------------------------------------------------
-FROM python:3.12-slim
-ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+# UBUNTU 24.04, NOT DEBIAN 13 (22 Dec 2026). python:3.12-slim sits on Debian 13, where 65 HIGH
+# findings (util-linux, krb5, sqlite3, curl, glibc, perl, ncurses ...) have status "affected": no
+# fixed package exists, so no rebuild could clear them. Ubuntu 24.04 ships the same CPython 3.12,
+# patches these packages, and colttechbot on it had 2 HIGH, both fixed by the upgrade below.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 LANG=C.UTF-8
+# OS_PATCH_LEVEL is the date the OS packages were last refreshed. It is COMMITTED on purpose: an
+# unchanged RUN line is served from the layer cache for months, and `apt-get upgrade` inside a cached
+# layer upgrades nothing. Changing the date is what makes the fixes arrive.
+ARG OS_PATCH_LEVEL=2026-12-22
+# tzdata and the `python` name come with python:3.12-slim and not with ubuntu:24.04.
+RUN echo "OS patch level $OS_PATCH_LEVEL" && apt-get update && apt-get upgrade -y \
+ && apt-get install -y --no-install-recommends ca-certificates curl tzdata python3 python3-pip \
+ && ln -s /usr/bin/python3 /usr/local/bin/python \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY webapp/backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# THE INSTALLER LEAVES WITH THE BUILD. pip vendors its own certifi (2026.6.17, CRITICAL CVE-2026-144304),
+# urllib3, msgpack and setuptools, and nothing in this container installs packages at runtime.
+RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt \
+ && python3 -m pip uninstall -y --break-system-packages pip \
+ && apt-get purge -y python3-pip && apt-get autoremove -y \
+ && python3 -c "import fastapi, uvicorn, ssl, sqlite3"
 COPY webapp/backend/app ./app
 COPY --from=fe /fe/dist ./frontend_dist
 ENV FRONTEND_DIST=/app/frontend_dist DATA_DIR=/data

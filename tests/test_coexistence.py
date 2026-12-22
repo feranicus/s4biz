@@ -131,7 +131,7 @@ def test_health_checks_do_not_assume_a_host_port():
 def test_every_bind_mount_source_is_actually_shipped():
     """A file the compose file mounts must be in the deploy's pack manifest.
 
-    THIS IS THE CHECK THAT WOULD HAVE SAVED A DEPLOY. `obs/promtail.yml` was added as a bind mount
+    THIS IS THE CHECK THAT WOULD HAVE SAVED A DEPLOY. `obs/promtail.yml` (now `obs/s4biz.alloy`) was added as a bind mount
     and `obs` was not added to INCLUDE, so it was never packed. Docker's behaviour when a bind
     source is missing is to CREATE A DIRECTORY at that path, and the container then fails with
     "not a directory: are you trying to mount a directory onto a file", which points at mounts
@@ -190,10 +190,10 @@ def test_observability_ships_to_the_existing_stack_and_labels_are_low_cardinalit
     projects. Only `evt` (about eight values) and `status` (a handful) are labels; everything else
     stays in the line and is filtered at query time.
     """
-    cfg = read(ROOT, "obs", "promtail.yml")
-    m = re.search(r"-\s*labels:\s*\n((?:\s{10,}[a-z_]+:\s*\n)+)", cfg)
-    assert m, "no labels stage found in the promtail config; this check cannot see its subject"
-    labels = set(re.findall(r"([a-z_]+):", m.group(1)))
+    cfg = read(ROOT, "obs", "s4biz.alloy")
+    m = re.search(r"stage\.labels\s*\{\s*values\s*=\s*\{([^}]*)\}", cfg)
+    assert m, "no labels stage found in the Alloy config; this check cannot see its subject"
+    labels = set(re.findall(r"([a-z_]+)\s*=", m.group(1)))
     assert labels, "the labels stage parsed empty"
     assert labels <= {"evt", "status"}, (
         "high cardinality label(s) %s would create a Loki stream per value and degrade the shared "
@@ -201,8 +201,10 @@ def test_observability_ships_to_the_existing_stack_and_labels_are_low_cardinalit
     )
     # Positions must persist, or every restart re-ships the whole file and Loki rejects the
     # duplicates as out of order, which looks exactly like a broken shipper.
-    assert re.search(r"filename:\s*/positions/", cfg)
-    assert "s4biz_positions" in compose()
+    assert "--storage.path=/positions/" in compose() and "s4biz_positions:/positions" in compose()
+    # The first Alloy start continues where promtail stopped instead of re-shipping the file.
+    assert 'legacy_positions_file = "/positions/positions.yaml"' in cfg
+    assert "grafana/promtail" not in "\n".join(ln.split("#", 1)[0] for ln in compose().splitlines())
 
     # The Loki endpoint is DISCOVERED on the droplet, never hardcoded to a name that differs
     # between production and a fresh staging twin.
@@ -326,3 +328,16 @@ def test_no_env_file_is_committed():
                     "%s exists in the working tree. It is gitignored, but it must never be "
                     "created inside the repository at all." % os.path.join(base, n)
                 )
+
+
+def test_the_site_runs_on_the_base_whose_os_packages_are_patched():
+    """22 Dec 2026: Debian 13 under python:3.12-slim had 65 HIGH findings with no fixed package."""
+    df = "\n".join(ln for ln in read(ROOT, "webapp", "Dockerfile").splitlines() if not ln.lstrip().startswith("#"))
+    final = df[df.rindex("\nFROM "):]
+    assert final.startswith("\nFROM ubuntu:24.04"), final[:60]
+    assert re.search(r"ARG OS_PATCH_LEVEL=\d{4}-\d\d-\d\d", final) and "apt-get upgrade -y" in final
+    # the date must be used by the layer it refreshes, or changing it changes nothing
+    assert final.index("ARG OS_PATCH_LEVEL") < final.index("$OS_PATCH_LEVEL") < final.index("apt-get upgrade")
+    assert "tzdata" in final and "/usr/local/bin/python" in final
+    # pip vendors its own certifi; it leaves once the manifest is installed
+    assert final.index("-r requirements.txt") < final.index("pip uninstall -y") < final.index("apt-get purge -y python3-pip")

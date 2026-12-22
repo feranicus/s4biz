@@ -129,7 +129,7 @@ def test_a_404_names_the_dead_model_instead_of_reading_as_plumbing():
     ns["post"] = h404
 
     # 1. the id is gone from the catalogue: retired or renumbered, and name the live siblings.
-    ns["_CATALOGUE"] = ["deepseek-v4.1-flash-1017", "deepseek-v4.2", "kimi-k2.6"]
+    ns["_CATALOGUE"] = ["deepseek-v4.1-flash-1214", "deepseek-v4.2", "kimi-k2.6"]
     try:
         ns["ask"]("deepseek-3.2")
         raise AssertionError("a 404 must surface")
@@ -137,7 +137,7 @@ def test_a_404_names_the_dead_model_instead_of_reading_as_plumbing():
         msg = str(e)
     assert "deepseek-3.2" in msg, "the diagnosis must NAME the model it is about"
     assert "RETIRED" in msg or "RENUMBERED" in msg
-    assert "deepseek-v4.1-flash-1017" in msg, "it must name a live id in the same family"
+    assert "deepseek-v4.1-flash-1214" in msg, "it must name a live id in the same family"
 
     # 2. listed but refused is a DIFFERENT fault with a different repair.
     ns["_CATALOGUE"] = ["anthropic-claude-opus"]
@@ -150,7 +150,7 @@ def test_a_404_names_the_dead_model_instead_of_reading_as_plumbing():
     # 3. if /models is also unreadable the fault is NOT the model, and it must say so.
     ns["_CATALOGUE"] = ["!unreadable: TimeoutError()"]
     try:
-        ns["ask"]("deepseek-v4.1-flash-1017")
+        ns["ask"]("deepseek-v4.1-flash-1214")
         raise AssertionError("a 404 must surface")
     except RuntimeError as e:
         assert "gateway" in str(e) and "OPENAI_BASE_URL" in str(e)
@@ -186,19 +186,19 @@ def test_a_denied_key_is_told_apart_from_a_model_out_of_scope():
 
     ns["post"] = h403
 
-    ns["_CATALOGUE"] = ["deepseek-v4.1-flash-1017", "kimi-k2.6"]
+    ns["_CATALOGUE"] = ["deepseek-v4.1-flash-1214", "kimi-k2.6"]
     try:
         ns["ask"]("openai-gpt-oss-120b")
         raise AssertionError("a 403 must surface")
     except RuntimeError as e:
         live = str(e)
     assert "out of scope" in live and "console" in live, "a live key with a scoped model"
-    assert "deepseek-v4.1-flash-1017" in live, "it must name what IS reachable"
+    assert "deepseek-v4.1-flash-1214" in live, "it must name what IS reachable"
     assert "STALE" not in live, "a live key must not be reported as rotated"
 
     ns["_CATALOGUE"] = ["!unreadable: HTTPError 403"]
     try:
-        ns["ask"]("deepseek-v4.1-flash-1017")
+        ns["ask"]("deepseek-v4.1-flash-1214")
         raise AssertionError("a 403 must surface")
     except RuntimeError as e:
         dead = str(e)
@@ -336,7 +336,7 @@ def test_the_panel_ids_match_the_documented_chain():
 
     assert quorum.MODELS == [m for m, _ in quorum.PANEL]
     assert quorum.MODELS == [
-        "deepseek-v4.1-flash-1017",
+        "deepseek-v4.1-flash-1214",
         "openai-gpt-oss-120b",
         "mistral-3-14B",
         "kimi-k2.6",

@@ -71,13 +71,19 @@ services:
   # PROXY dials the web container by name and would pick a random address. Nothing dials promtail,
   # so there is no ambiguity to create.
   promtail:
-    image: grafana/promtail:3.0.0
+    # Grafana Alloy, not promtail (22 Dec 2026): promtail is end of life with 266 CRITICAL/HIGH findings
+    # in its last image. Service and container name are kept, so everything that looks for
+    # s4biz-promtail still finds the log shipper.
+    image: grafana/alloy:v1.23.0
     container_name: s4biz-promtail
-    command: -config.file=/etc/promtail/config.yml -config.expand-env=true
+    user: "0"          # promtail read the events volume as root; the shipper keeps exactly that access
+    # The state lives on the persistent volume. Without it every restart re-ships the whole file and
+    # Loki rejects the duplicates as out of order, which looks exactly like a broken shipper.
+    command: ["run", "--storage.path=/positions/alloy", "--server.http.listen-addr=127.0.0.1:12345", "/etc/alloy/config.alloy"]
     environment:
       - LOKI_URL=${LOKI_URL:-http://videodead-loki-1:3100/loki/api/v1/push}
     volumes:
-      - ./obs/promtail.yml:/etc/promtail/config.yml:ro
+      - ./obs/s4biz.alloy:/etc/alloy/config.alloy:ro
       - s4biz_events:/logs:ro
       - s4biz_positions:/positions
     networks: [videodead_appnet, lokinet]

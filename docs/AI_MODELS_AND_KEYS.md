@@ -7,7 +7,7 @@ and model ids. The key itself is never written in a chat, a file in git, a comma
 
 | Order | Model id | Role in s4biz.io `quorum.py` |
 |---|---|---|
-| 1 | `deepseek-v4.1-flash-1017` | soldier |
+| 1 | `deepseek-v4.1-flash-1214` | soldier |
 | 2 | `openai-gpt-oss-120b` | soldier |
 | 3 | `mistral-3-14B` | auditor |
 | 4 | `kimi-k2.6` | auditor |

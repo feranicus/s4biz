@@ -9,11 +9,9 @@ THE SAME FOUR AS THE ASSESSMENT PLATFORM, and for the same reason: they come fro
 suppliers, so a rate limit, an outage or a policy change at one of them cannot silence the panel,
 and no two of them share a blind spot.
 
-    deepseek-3.2       soldier    measured fastest and contract-valid on a real prompt
-    llama-4-maverick   soldier    open weights, different lineage
-    gemma-4-31B-it     auditor    has twice caught a check whose detail contradicted its verdict
-    kimi-k2.6          auditor    sharpest auditor on record, also the most prone to inventing
-                                  architecture it cannot see
+    The list is PANEL below (ONE HOME); this docstring used to restate it and went stale.
+    What does NOT change: four suppliers, two soldiers and two auditors, and none of them
+    holds the switch.
 
 WHAT THEY MAY AND MAY NOT DO.
 
@@ -51,7 +49,7 @@ KEY = os.environ.get("SSH_KEY", "")
 # the deepseek id moved on. A model id is a dependency like a package version, and a dead one
 # fails as a 404 that reads like plumbing. tests/test_lifecycle.py refuses the retired ids.
 PANEL = [
-    ("deepseek-v4.1-flash-1017", "soldier"),
+    ("deepseek-v4.1-flash-1214", "soldier"),
     ("openai-gpt-oss-120b", "soldier"),
     ("mistral-3-14B", "auditor"),
     ("kimi-k2.6", "auditor"),

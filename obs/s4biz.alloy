@@ -1,0 +1,68 @@
+// Ships this site's structured events into the SAME Loki that serves the other projects on this
+// droplet. One log store, one Grafana, one place to look.
+//
+// GRAFANA ALLOY, NOT PROMTAIL (22 Dec 2026). Promtail is end of life and grafana/promtail:3.0.0
+// carried 266 CRITICAL/HIGH findings (Go stdlib, grpc, docker, Debian 11) that nobody will fix.
+// Same job, labels, JSON fields and timestamp handling as the promtail config it replaces.
+//
+// A SIDECAR OF OUR OWN, because pointing the neighbour's shipper at our volume would mean editing
+// another project's compose file, and their next deploy would silently revert it.
+//
+// A FILE, NOT DOCKER STDOUT. The app writes every event to EVENTS_LOG as well as printing it, so the
+// shipper has a stable subject even when the process runs with its output piped somewhere.
+
+local.file_match "s4biz" {
+  path_targets = [{
+    "__path__" = "/logs/events.log",
+    "job"      = "s4biz",
+    "service"  = "s4biz-web",
+    "host"     = "prod",
+  }]
+}
+
+loki.source.file "s4biz" {
+  targets    = local.file_match.s4biz.targets
+  forward_to = [loki.process.s4biz.receiver]
+  // Where promtail stopped reading. Without it the first start re-ships the whole file.
+  legacy_positions_file = "/positions/positions.yaml"
+}
+
+loki.process "s4biz" {
+  // The app writes one JSON object per line. Parsing here means Grafana can filter on evt without a
+  // regular expression in every panel.
+  stage.json {
+    expressions = {
+      evt    = "evt",
+      path   = "path",
+      status = "status",
+      ms     = "ms",
+      rule   = "rule",
+      ok     = "ok",
+      ts     = "ts",
+    }
+  }
+
+  // LABELS ARE LOW CARDINALITY ONLY. evt has about eight values and status a handful. Labelling by
+  // path or by IP would create a stream per value and make a shared Loki unusable for everybody.
+  stage.labels {
+    values = {
+      evt    = "",
+      status = "",
+    }
+  }
+
+  stage.timestamp {
+    source            = "ts"
+    format            = "RFC3339"
+    // A line without a parseable timestamp keeps the ingest time rather than being dropped.
+    action_on_failure = "fudge"
+  }
+
+  forward_to = [loki.write.shared.receiver]
+}
+
+loki.write "shared" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}

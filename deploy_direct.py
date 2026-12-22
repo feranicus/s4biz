@@ -167,7 +167,7 @@ def remote(proxy=True):
         "echo '== build and (re)start %s =='" % CONTAINER,
         # NEVER --remove-orphans: this file defines one service, and everything else in the project
         # would look like an orphan to it.
-        # --pull FIRST: node:20-slim and python:3.12-slim are referenced by tag, and a plain
+        # --pull FIRST: node:20-slim and ubuntu:24.04 are referenced by tag, and a plain
         # --build serves the apt-get layer from cache, so operating-system security fixes in a
         # newer base image never arrived. Pulling the base invalidates that cache when, and only
         # when, the base changed. If the registry is unreachable this degrades to the cached build
@@ -350,12 +350,12 @@ def main():
         # path. tar then cannot extract the real file over it, so the next deploy fails in the same
         # way as the first and the cause looks permanent. rmdir only removes an EMPTY directory,
         # so this can never destroy anything real.
-        "for f in obs/promtail.yml; do [ -d \"%s/$f\" ] && rmdir \"%s/$f\" 2>/dev/null || true; done"
+        "for f in obs/s4biz.alloy; do [ -d \"%s/$f\" ] && rmdir \"%s/$f\" 2>/dev/null || true; done"
         % (REMOTE_DIR, REMOTE_DIR),
         "tar xzf /tmp/s4biz-src.tgz -C %s && rm -f /tmp/s4biz-src.tgz" % REMOTE_DIR,
         # Prove the bind sources arrived, BEFORE compose tries to mount them. A missing file here
         # produces a runtime error three steps later that names mounts rather than packing.
-        "for f in docker-compose.web.yml obs/promtail.yml deploy/caddy/s4biz.caddy; do"
+        "for f in docker-compose.web.yml obs/s4biz.alloy deploy/caddy/s4biz.caddy; do"
         "  [ -f \"%s/$f\" ] || { echo \"MISSING_AFTER_UNPACK $f\"; exit 1; }; done" % REMOTE_DIR,
         remote(proxy),
         "",

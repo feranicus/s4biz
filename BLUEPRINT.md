@@ -164,7 +164,7 @@ The same stack as cybergod, sized for a site with one write endpoint.
 
 ### Logs go to the existing Loki and Grafana
 
-`s4biz-promtail` tails `/var/log/s4biz/events.log` off the shared volume and ships it to whichever
+`s4biz-promtail` (Grafana Alloy) tails `/var/log/s4biz/events.log` off the shared volume and ships it to whichever
 Loki container is running on the box. **The endpoint is discovered, never hardcoded**: the deploy
 asks docker where Loki is and writes `.env` before compose runs, because the network name differs
 between production and a fresh twin.
