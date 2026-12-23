@@ -76,10 +76,12 @@ RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed -r re
 COPY webapp/backend/app ./app
 COPY --from=fe /fe/dist ./frontend_dist
 ENV FRONTEND_DIST=/app/frontend_dist DATA_DIR=/data
-RUN mkdir -p /data
+# /var/log/s4biz too: the volume takes this directory's owner when it is first filled. It was missing, so the
+# app (uid 10001) could never write its events file and no line ever reached Grafana by that road (23 Dec 2026).
+RUN mkdir -p /data /var/log/s4biz
 # Run as a non-root user. The image needs no privileged operation at runtime, and a container that
 # does not need root should not have it.
-RUN useradd -r -u 10001 s4biz && chown -R s4biz:s4biz /app /data
+RUN useradd -r -u 10001 s4biz && chown -R s4biz:s4biz /app /data /var/log/s4biz
 USER s4biz
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

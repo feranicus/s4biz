@@ -63,6 +63,9 @@ EVENTS_LOG = os.environ.get("EVENTS_LOG", "")
 SERVICE = os.environ.get("SERVICE", "s4biz-web")
 
 
+_TOLD = False
+
+
 def log(**kw):
     """One structured line to stdout AND to the events file, if one is configured.
 
@@ -81,8 +84,12 @@ def log(**kw):
             os.makedirs(os.path.dirname(EVENTS_LOG), exist_ok=True)
             with open(EVENTS_LOG, "a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
-        except Exception:
-            pass
+        except Exception as e:
+            # `pass` here hid a root-owned directory for months. Said once, not on every request.
+            global _TOLD
+            if not _TOLD:
+                _TOLD = True
+                print(json.dumps({"evt": "events_log_unwritable", "service": SERVICE, "why": repr(e)[:160]}), flush=True)
 
 
 def client_ip(request):

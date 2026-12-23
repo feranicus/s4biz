@@ -23,6 +23,11 @@ USER = os.environ.get("DROPLET_USER", "root")
 KEY = os.environ.get("SSH_KEY", "")
 REMOTE_DIR = "/opt/s4biz-stack"
 PROJECT = "s4biz-stack"
+_FREE = "$(df --output=avail -BG /var/lib/docker | tail -1 | tr -dc 0-9)"
+ROOM = ("F=%(f)s; echo \"  ${F:-?} GB free\"; if [ \"${F:-99}\" -lt 10 ]; then docker image prune -f >/dev/null 2>&1; "
+        "docker builder prune -af >/dev/null 2>&1; F=%(f)s; echo \"  ${F:-?} GB free after cleaning\"; fi; "
+        "if [ \"${F:-99}\" -lt 3 ]; then echo \"[X] only $F GB free on the droplet - nothing is built\"; exit 1; fi"
+        % {"f": _FREE})
 CONTAINER = "s4biz-web"
 DOMAIN = "s4biz.io"
 
@@ -164,6 +169,11 @@ def remote(proxy=True):
         # it is the only place the actual state of the box is visible.
         "echo '== ports already published on this host =='",
         "docker ps --format '{{.Names}}\\t{{.Ports}}' | grep -v '^\\S*\\t$' | sed 's/^/   /' || true",
+        # THE DISK IS SHARED WITH DATABASES. 22 Dec 2026: this deploy met "no space left on device" at 18:06
+        # UTC and the CRM's Postgres on the same droplet was found dead that night. Under 10 GB free, untagged
+        # layers and build cache go; still under 3 GB, nothing is built. No tagged image or volume is touched.
+        "echo '== disk =='",
+        ROOM,
         "echo '== build and (re)start %s =='" % CONTAINER,
         # NEVER --remove-orphans: this file defines one service, and everything else in the project
         # would look like an orphan to it.
@@ -175,6 +185,9 @@ def remote(proxy=True):
         "docker compose -p %s -f docker-compose.web.yml build --pull "
         "|| echo '  [!] base image refresh failed, building from cache'" % PROJECT,
         "docker compose -p %s -f docker-compose.web.yml up -d --build --force-recreate" % PROJECT,
+        # A volume created before the image owned this directory still belongs to root (see webapp/Dockerfile).
+        "docker exec -u 0 %s chown -R s4biz:s4biz /var/log/s4biz "
+        "|| echo '  [!] the events directory could not be handed to the app'" % CONTAINER,
         "echo '== scan the image (CRITICAL fails the deploy, HIGH reports) =='",
         # The scanner is a supply-chain dependency like any other. It is PINNED and its tarball is
         # checksum verified BEFORE it is executed, because this tool was itself compromised in
@@ -182,7 +195,7 @@ def remote(proxy=True):
         # "a newer version is available" banner: an upgrade here is a deliberate, reviewed change
         # to TRIVY_VERSION, never something to be nudged into by the tool asking to update itself.
         # The vulnerability DATABASE updates independently, so findings are current either way.
-        "TRIVY_VERSION=0.69.3",
+        "TRIVY_VERSION=0.77.0",
         "if ! command -v trivy >/dev/null 2>&1; then"
         "  cd /tmp && B=https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION &&"
         "  curl -sfLO $B/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz &&"

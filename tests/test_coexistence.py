@@ -343,3 +343,22 @@ def test_the_site_runs_on_the_base_whose_os_packages_are_patched():
     assert final.index("-r requirements.txt") < final.index("pip uninstall -y") < final.index("apt-get purge -y python3-pip")
     # 22 Dec 2026 HALTED: pip==26.2.0 cannot REPLACE Ubuntu's python3-pip ("RECORD file not found")
     assert any("--ignore-installed" in ln and "-r requirements.txt" in ln for ln in final.splitlines())
+
+
+def test_a_full_droplet_builds_nothing():
+    """22 Dec 2026, 18:06 UTC: this deploy ran into "no space left on device" on a disk it shares with the
+    CRM's database, which was found dead that night. Room is made first; still too little stops it."""
+    import subprocess
+    import sys
+    sys.path.insert(0, ROOT)
+    import deploy_direct as dd
+    src = open(dd.__file__, encoding="utf-8").read()
+    call = src.index("\n        ROOM,")
+    assert call < src.index("build --pull"), "before the build, not after it"
+    assert not any(w in dd.ROOM for w in ("image prune -a", "system prune", "volume", "docker rm"))
+    if os.name == "nt":
+        return                                   # the shell half runs where the script runs: Linux
+    for free, rc in (("20G", 0), ("2G", 1)):
+        stub = "df() { echo Avail; echo '%s'; }; docker() { :; }; " % free
+        r = subprocess.run(["bash", "-c", stub + dd.ROOM], capture_output=True, text=True)
+        assert r.returncode == rc, (free, r.stdout, r.stderr)

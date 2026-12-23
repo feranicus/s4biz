@@ -25,6 +25,8 @@ loki.source.file "s4biz" {
   forward_to = [loki.process.s4biz.receiver]
   // Where promtail stopped reading. Without it the first start re-ships the whole file.
   legacy_positions_file = "/positions/positions.yaml"
+  // No stored position: start at the end, never re-send the whole file as if it happened now.
+  tail_from_end = true
 }
 
 loki.process "s4biz" {
